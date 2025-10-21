@@ -874,35 +874,6 @@ def exposure_time(walk_data,
         previous_reg = region_of_interest[int(walk_data['xinds'][ii][0]),
                                           int(walk_data['yinds'][ii][0])]
 
-        # Loop through iterations
-        for jj in list(range(1, len(walk_data['travel_times'][ii]))):
-            # Determine the new region and compare to previous region
-            current_reg = region_of_interest[int(walk_data['xinds'][ii][jj]),
-                                             int(walk_data['yinds'][ii][jj])]
-
-            # Check to see if whole step was inside ROI
-            # If so, travel time of the whole step added to ET
-            if (current_reg + previous_reg) == 2:
-                exposure_times[ii] += (walk_data['travel_times'][ii][jj] -
-                                       walk_data['travel_times'][ii][jj-1])
-            # Check to see if half of the step was inside ROI
-            # (either entering or exiting)
-            # If so, travel time of half of the step added to ET
-            elif (current_reg + previous_reg) == 1:
-                exposure_times[ii] += 0.5*(walk_data['travel_times'][ii][jj] -
-                                           walk_data['travel_times'][ii][jj-1])
-
-            # Update previous region
-            previous_reg = current_reg
-
-            # Check if particle is still stuck in ROI at the end of the run
-            # (which can bias result)
-            if jj == len(walk_data['travel_times'][ii])-1:
-                if current_reg == 1:
-                    print('Warning: Particle ' + str(ii) + ' is still within'
-                          ' ROI at final timestep. \n' +
-                          'Run more iterations to get tail of ETD')
-
     return exposure_times.tolist()
 
 
