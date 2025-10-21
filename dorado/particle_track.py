@@ -121,6 +121,11 @@ class modelParams:
 class Particles():
     """Class for the particle(s) that is(are) going to be routed."""
 
+    # function to clear walk data if you've made a mistake while generating it
+    def clear_walk_data(self):
+        """Manually reset self.walk_data back to None."""
+        self.walk_data = None
+
     def __init__(self, params):
         """Check input parameters and assign default values where/if needed.
 
@@ -381,11 +386,6 @@ class Particles():
 
         # create weights - this might take a bit of time for large domains
         lw.make_weight(self)
-
-    # function to clear walk data if you've made a mistake while generating it
-    def clear_walk_data(self):
-        """Manually reset self.walk_data back to None."""
-        self.walk_data = None
 
     # generate a group of particles in a set of initial locations
     def generate_particles(self,
