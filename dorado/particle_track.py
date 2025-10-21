@@ -706,16 +706,12 @@ def gen_input_check(Np_tracer, seed_xloc, seed_yloc, method):
         # try to flatten if this is an array that is multi-dimensional
         if len(np.shape(seed_xloc)) > 1:
             seed_xloc = seed_xloc.flatten()
-        # try to coerce into a list
-        seed_xloc = [int(x) for x in list(seed_xloc)]
     except Exception:
         raise TypeError("seed_xloc input type was not a list.")
     try:
         # try to flatten if this is an array that is multi-dimensional
         if len(np.shape(seed_yloc)) > 1:
             seed_yloc = seed_yloc.flatten()
-        # try to coerce into a list
-        seed_yloc = [int(y) for y in list(seed_yloc)]
     except Exception:
         raise TypeError("seed_yloc input type was not a list.")
     if isinstance(method, str) is False:
