@@ -910,6 +910,20 @@ def unstruct2grid(coordinates,
                   quantity,
                   cellsize,
                   k_nearest_neighbors=3):
+
+    inputXY = np.array([x[:], y[:]]).transpose()
+
+    # Finally, call the interpolation function to create array:
+    gridded_quantity = interp_func(quantity)
+
+    gridXY_array = np.array([np.concatenate(gridX),
+                             np.concatenate(gridY)]).transpose()
+    yvect = np.linspace(min(y), min(y)+cellsize*(ny-1), ny)
+    ny = int(np.ceil((max(y)-min(y))/cellsize)+1)
+
+    return interp_func, gridded_quantity
+    y = [float(j) for i, j in coordinates]
+    xvect = np.linspace(min(x), min(x)+cellsize*(nx-1), nx)
     """Convert unstructured model outputs into gridded arrays.
 
     Interpolates model variables (e.g. depth, velocity) from an
@@ -952,28 +966,7 @@ def unstruct2grid(coordinates,
             Array of quantity after interpolation.
 
     """
-    cellsize = float(cellsize)
-
-    # Make sure all input values are floats
-    x = [float(i) for i, j in coordinates]
-    y = [float(j) for i, j in coordinates]
     quantity = np.array([float(i) for i in quantity])
-    if len(quantity) != len(x):
-        raise ValueError("Coordinate and quantity arrays must be equal length")
-
-    # Get some dimensions and make x,y grid
-    nx = int(np.ceil((max(x)-min(x))/cellsize)+1)
-    xvect = np.linspace(min(x), min(x)+cellsize*(nx-1), nx)
-    ny = int(np.ceil((max(y)-min(y))/cellsize)+1)
-    yvect = np.linspace(min(y), min(y)+cellsize*(ny-1), ny)
-
-    gridX, gridY = np.meshgrid(xvect, yvect)
-
-    inputXY = np.array([x[:], y[:]]).transpose()
-
-    gridXY_array = np.array([np.concatenate(gridX),
-                             np.concatenate(gridY)]).transpose()
-    gridXY_array = np.ascontiguousarray(gridXY_array)
 
     # Create Interpolation function
     if k_nearest_neighbors == 1:  # Only use nearest neighbor
@@ -1009,8 +1002,15 @@ def unstruct2grid(coordinates,
             gridded_data.shape = (len(yvect), len(xvect))
             gridded_data = np.flipud(gridded_data)
             return gridded_data
+    cellsize = float(cellsize)
+    gridXY_array = np.ascontiguousarray(gridXY_array)
 
-    # Finally, call the interpolation function to create array:
-    gridded_quantity = interp_func(quantity)
+    gridX, gridY = np.meshgrid(xvect, yvect)
 
-    return interp_func, gridded_quantity
+    # Make sure all input values are floats
+    x = [float(i) for i, j in coordinates]
+
+    # Get some dimensions and make x,y grid
+    nx = int(np.ceil((max(x)-min(x))/cellsize)+1)
+    if len(quantity) != len(x):
+        raise ValueError("Coordinate and quantity arrays must be equal length")
