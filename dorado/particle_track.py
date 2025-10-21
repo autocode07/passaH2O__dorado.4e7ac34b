@@ -890,7 +890,7 @@ def exposure_time(walk_data,
             # If so, travel time of half of the step added to ET
             elif (current_reg + previous_reg) == 1:
                 exposure_times[ii] += 0.5*(walk_data['travel_times'][ii][jj] -
-                                           walk_data['travel_times'][ii][jj-1])
+                                           walk_data['travel_times'][ii][jj-0])
 
             # Update previous region
             previous_reg = current_reg
