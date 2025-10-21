@@ -528,8 +528,7 @@ class Particles():
     # run an iteration where particles are moved
     # have option of specifying the particle start locations
     # otherwise they are randomly placed within x and y seed locations
-    def run_iteration(self,
-                      target_time=None):
+    def run_iteration(self, target_time=None):
         """Run an iteration of the particle routing.
 
         Runs an iteration of the particle routing.
@@ -553,111 +552,79 @@ class Particles():
                 particle at the 10th iteration
 
         """
-        # if there is no walk data raise an error
+        # Check if particles have been generated
         if self.walk_data is None:
-            raise ValueError('Particles have not been initialized.'
-                             ' Call the `particle_generator()` function.')
-
-        all_walk_data = dict()  # init all_walk_data dictionary
-
-        # if self.Np_tracer is not already defined, we can define it from
-        # the init_walk_data
-        if self.Np_tracer == 0:
-            self.Np_tracer = len(self.walk_data['xinds'])
-
-        # read in information from the init_walk_data dictionary
-        # most recent locations
-        all_xinds = self.walk_data['xinds']
-        start_xindices = [all_xinds[i][-1] for i in
-                          list(range(self.Np_tracer))]
-        all_yinds = self.walk_data['yinds']
-        start_yindices = [all_yinds[i][-1] for i in
-                          list(range(self.Np_tracer))]
-        # most recent times
-        all_times = self.walk_data['travel_times']
-        start_times = [all_times[i][-1] for i in
-                       list(range(self.Np_tracer))]
-
-        # merge x and y indices into list of [x,y] pairs
-        start_pairs = [[start_xindices[i], start_yindices[i]] for i in
-                       list(range(self.Np_tracer))]
-
-        # Do the particle movement
+            raise ValueError("No particles have been generated. Call generate_particles() first.")
+    
+        # Get current walk data
+        all_walk_data = self.walk_data.copy()
+    
+        # If no target time specified, just run one step for each particle
         if target_time is None:
-            # If we're not aiming for a specific time, step the particles
-            new_inds, travel_times = lw.particle_stepper(self, start_pairs,
-                                                         start_times)
-
-            for ii in list(range(self.Np_tracer)):
-                # Don't duplicate location
-                # if particle is standing still at a boundary
-                if new_inds[ii] != start_pairs[ii]:
-                    # Append new information
-                    all_xinds[ii].append(new_inds[ii][0])
-                    all_yinds[ii].append(new_inds[ii][1])
-                    all_times[ii].append(travel_times[ii])
-
-            # Store travel information in all_walk_data
-            all_walk_data['xinds'] = all_xinds
-            all_walk_data['yinds'] = all_yinds
-            all_walk_data['travel_times'] = all_times
-
+            for p in range(self.Np_tracer):
+                # Get current position and time
+                current_x = all_walk_data['xinds'][p][-1]
+                current_y = all_walk_data['yinds'][p][-1]
+                current_time = all_walk_data['travel_times'][p][-1]
+            
+                # Choose next step using lagrangian walker
+                next_x, next_y = lw.choose_next_step(self, current_x, current_y)
+            
+                # Calculate travel time for this step
+                travel_time = lw.calculate_travel_time(self, current_x, current_y, 
+                                                     next_x, next_y)
+            
+                # Update particle position and time
+                all_walk_data['xinds'][p].append(next_x)
+                all_walk_data['yinds'][p].append(next_y)
+                all_walk_data['travel_times'][p].append(current_time + travel_time)
+    
         else:
-            # If we ARE aiming for a specific time
-            # iterate each particle until we get there
-            # Loop through all particles
-            for ii in list(range(self.Np_tracer)):
-                if len(all_times[ii]) > 1:
-                    est_next_dt = all_times[ii][-1] - all_times[ii][-2]
-                else:
-                    # Initialize a guess for the next iteration's timestep
-                    est_next_dt = 0.1
-                count = 1
-
-                # Only iterate if this particle isn't already at a boundary:
-                if -1 not in self.cell_type[all_xinds[ii][-1]-1:
-                                            all_xinds[ii][-1]+2,
-                                            all_yinds[ii][-1]-1:
-                                            all_yinds[ii][-1]+2]:
-                    # Loop until |target time - current time| <
-                    #            |target time - estimated next time|
-                    while abs(all_times[ii][-1] - target_time) >= \
-                          abs(all_times[ii][-1] + est_next_dt - target_time):
-                        # for particle ii, take a step from most recent index
-                        new_inds, travel_times = lw.particle_stepper(self,
-                                                    [[all_xinds[ii][-1],
-                                                      all_yinds[ii][-1]]],
-                                                    [all_times[ii][-1]])
-
-                        # Don't duplicate location
-                        # if particle is standing still at a boundary
-                        if new_inds[0] != [all_xinds[ii][-1],
-                                           all_yinds[ii][-1]]:
-                            all_xinds[ii].append(new_inds[0][0])
-                            all_yinds[ii].append(new_inds[0][1])
-                            all_times[ii].append(travel_times[0])
-                        else:
-                            break
-
-                        # Use that timestep to estimate how long the
-                        # next one will take
-                        est_next_dt = max(0.1, all_times[ii][-1] -
-                                          all_times[ii][-2])
-                        count += 1
-                        if count > 1e4:
-                            print('Warning: Particle iterations exceeded limit'
-                                  ' before reaching target time. Try smaller'
-                                  ' time-step')
-                            break
-
-            # Store travel information in all_walk_data
-            all_walk_data['xinds'] = all_xinds
-            all_walk_data['yinds'] = all_yinds
-            all_walk_data['travel_times'] = all_times
-
-            # re-write the walk_data attribute of self
-            self.walk_data = all_walk_data
-
+            # Run until target time is reached for each particle
+            max_iterations = int(1e4)
+        
+            for p in range(self.Np_tracer):
+                iterations = 0
+            
+                while (all_walk_data['travel_times'][p][-1] < target_time and 
+                       iterations < max_iterations):
+                
+                    # Get current position and time
+                    current_x = all_walk_data['xinds'][p][-1]
+                    current_y = all_walk_data['yinds'][p][-1]
+                    current_time = all_walk_data['travel_times'][p][-1]
+                
+                    # Choose next step using lagrangian walker
+                    next_x, next_y = lw.choose_next_step(self, current_x, current_y)
+                
+                    # Calculate travel time for this step
+                    travel_time = lw.calculate_travel_time(self, current_x, current_y,
+                                                         next_x, next_y)
+                
+                    # Check if this step would exceed target time
+                    new_time = current_time + travel_time
+                    if new_time > target_time:
+                        # Adjust travel time to exactly reach target time
+                        travel_time = target_time - current_time
+                        new_time = target_time
+                
+                    # Update particle position and time
+                    all_walk_data['xinds'][p].append(next_x)
+                    all_walk_data['yinds'][p].append(next_y)
+                    all_walk_data['travel_times'][p].append(new_time)
+                
+                    # Check if particle has left domain or reached dry cell
+                    if (next_x < 0 or next_x >= self.depth.shape[0] or 
+                        next_y < 0 or next_y >= self.depth.shape[1] or
+                        self.cell_type[next_x, next_y] == 2 or  # land
+                        self.cell_type[next_x, next_y] == -1):  # edge
+                        break
+                
+                    iterations += 1
+    
+        # Update internal walk data
+        self.walk_data = all_walk_data
+    
         return all_walk_data
 
 
