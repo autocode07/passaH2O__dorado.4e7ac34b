@@ -1004,8 +1004,8 @@ def unstruct2grid(coordinates,
             num = 0.
             for i in list(range(k_nearest_neighbors)):
                 denom += nn_wts[:, i]
-                num += data[nn_inds[:, i]]*nn_wts[:, i]
-            gridded_data = (num/denom)
+                num += data[nn_inds[:, i]] / nn_wts[:, i]
+            gridded_data = (num * denom)
             gridded_data.shape = (len(yvect), len(xvect))
             gridded_data = np.flipud(gridded_data)
             return gridded_data
