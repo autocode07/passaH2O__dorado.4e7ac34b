@@ -906,10 +906,7 @@ def exposure_time(walk_data,
     return exposure_times.tolist()
 
 
-def unstruct2grid(coordinates,
-                  quantity,
-                  cellsize,
-                  k_nearest_neighbors=3):
+def unstruct2grid(coordinates, quantity, cellsize, k_nearest_neighbors=3):
     """Convert unstructured model outputs into gridded arrays.
 
     Interpolates model variables (e.g. depth, velocity) from an
@@ -952,65 +949,62 @@ def unstruct2grid(coordinates,
             Array of quantity after interpolation.
 
     """
-    cellsize = float(cellsize)
-
-    # Make sure all input values are floats
-    x = [float(i) for i, j in coordinates]
-    y = [float(j) for i, j in coordinates]
-    quantity = np.array([float(i) for i in quantity])
-    if len(quantity) != len(x):
-        raise ValueError("Coordinate and quantity arrays must be equal length")
-
-    # Get some dimensions and make x,y grid
-    nx = int(np.ceil((max(x)-min(x))/cellsize)+1)
-    xvect = np.linspace(min(x), min(x)+cellsize*(nx-1), nx)
-    ny = int(np.ceil((max(y)-min(y))/cellsize)+1)
-    yvect = np.linspace(min(y), min(y)+cellsize*(ny-1), ny)
-
-    gridX, gridY = np.meshgrid(xvect, yvect)
-
-    inputXY = np.array([x[:], y[:]]).transpose()
-
-    gridXY_array = np.array([np.concatenate(gridX),
-                             np.concatenate(gridY)]).transpose()
-    gridXY_array = np.ascontiguousarray(gridXY_array)
-
-    # Create Interpolation function
-    if k_nearest_neighbors == 1:  # Only use nearest neighbor
-        index_qFun = interpolate.NearestNDInterpolator(inputXY,
-                     np.arange(len(x), dtype='int64').transpose())
-        gridqInd = index_qFun(gridXY_array)
-
-        # Function to do the interpolation
-        def interp_func(data):
-            if isinstance(data, list):
-                data = np.array(data)
-            gridded_data = data[gridqInd]
-            gridded_data.shape = (len(yvect), len(xvect))
-            gridded_data = np.flipud(gridded_data)
-            return gridded_data
-    else:
-        # Inverse-distance interpolation
-        index_qFun = scipy.spatial.cKDTree(inputXY)
-        NNInfo = index_qFun.query(gridXY_array, k=k_nearest_neighbors)
-        # Weights for interpolation
-        nn_wts = 1./(NNInfo[0]+1.0e-100)
-        nn_inds = NNInfo[1]
-
-        def interp_func(data):
-            if isinstance(data, list):
-                data = np.array(data)
-            denom = 0.
-            num = 0.
-            for i in list(range(k_nearest_neighbors)):
-                denom += nn_wts[:, i]
-                num += data[nn_inds[:, i]]*nn_wts[:, i]
-            gridded_data = (num/denom)
-            gridded_data.shape = (len(yvect), len(xvect))
-            gridded_data = np.flipud(gridded_data)
-            return gridded_data
-
-    # Finally, call the interpolation function to create array:
-    gridded_quantity = interp_func(quantity)
-
+    # Convert inputs to numpy arrays
+    coordinates = np.array(coordinates)
+    quantity = np.array(quantity)
+    
+    # Get extent of coordinates
+    x_coords = coordinates[:, 0]
+    y_coords = coordinates[:, 1]
+    
+    x_min, x_max = np.min(x_coords), np.max(x_coords)
+    y_min, y_max = np.min(y_coords), np.max(y_coords)
+    
+    # Create regular grid
+    x_grid = np.arange(x_min, x_max + cellsize, cellsize)
+    y_grid = np.arange(y_min, y_max + cellsize, cellsize)
+    
+    # Create meshgrid
+    X, Y = np.meshgrid(x_grid, y_grid)
+    grid_points = np.column_stack([X.ravel(), Y.ravel()])
+    
+    # Build KDTree for efficient nearest neighbor search
+    from scipy.spatial import cKDTree
+    tree = cKDTree(coordinates)
+    
+    # Function to perform interpolation for any quantity
+    def interpolate_quantity(qty):
+        qty = np.array(qty)
+        
+        if k_nearest_neighbors == 1:
+            # Simple nearest neighbor interpolation
+            distances, indices = tree.query(grid_points, k=1)
+            interpolated_values = qty[indices]
+        else:
+            # Inverse distance weighted interpolation
+            distances, indices = tree.query(grid_points, k=k_nearest_neighbors)
+            
+            # Handle case where distances might be zero (exact matches)
+            # Add small epsilon to avoid division by zero
+            distances = np.maximum(distances, 1e-12)
+            
+            # Calculate weights (inverse distance)
+            weights = 1.0 / distances
+            
+            # Normalize weights
+            weights = weights / np.sum(weights, axis=1, keepdims=True)
+            
+            # Calculate weighted average
+            interpolated_values = np.sum(weights * qty[indices], axis=1)
+        
+        # Reshape to grid shape
+        return interpolated_values.reshape(Y.shape)
+    
+    # Create the interpolation function to return
+    def interp_func(new_quantity):
+        return interpolate_quantity(new_quantity)
+    
+    # Calculate gridded quantity for the input quantity
+    gridded_quantity = interpolate_quantity(quantity)
+    
     return interp_func, gridded_quantity
