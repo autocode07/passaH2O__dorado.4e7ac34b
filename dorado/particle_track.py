@@ -388,12 +388,7 @@ class Particles():
         self.walk_data = None
 
     # generate a group of particles in a set of initial locations
-    def generate_particles(self,
-                           Np_tracer,
-                           seed_xloc,
-                           seed_yloc,
-                           method='random',
-                           previous_walk_data=None):
+    def generate_particles(self, Np_tracer, seed_xloc, seed_yloc, method='random', previous_walk_data=None):
         """Generate a set of particles in defined locations.
 
         After a :obj:`dorado.particle_track.Particles` class has been
@@ -439,91 +434,44 @@ class Particles():
                 at the 10th iteration.
 
         """
-        # if the values in self are invalid the input checked will catch them
-        # do input type checking
-        Np_tracer, seed_xloc, seed_yloc = gen_input_check(Np_tracer,
-                                                          seed_xloc,
-                                                          seed_yloc,
-                                                          method)
-
-        init_walk_data = dict()  # create init_walk_data dictionary
-
-        # initialize new travel times list
-        new_start_times = [0.]*Np_tracer
-
-        if method == 'random':
-            # create random start indices based on x, y locations and np_tracer
-            new_start_xindices = [lw.random_pick_seed(seed_xloc) for x
-                                  in list(range(Np_tracer))]
-            new_start_yindices = [lw.random_pick_seed(seed_yloc) for x
-                                  in list(range(Np_tracer))]
-
-        elif method == 'exact':
-            # step through seed lists to create exact list of start locations
-            # if number of particles exceeds length of seed lists, loop back
-            # to beginning of the seed lists and continue from there
-            Np_to_seed = Np_tracer
-            new_start_xindices = []
-            new_start_yindices = []
-            while Np_to_seed > 0:
-                for i in range(0, len(seed_xloc)):
-                    # condition if we run out of particles within this loop
-                    if Np_to_seed <= 0:
-                        break
-                    # otherwise keep on seeding
-                    new_start_xindices = new_start_xindices + [seed_xloc[i]]
-                    new_start_yindices = new_start_yindices + [seed_yloc[i]]
-                    Np_to_seed -= 1  # reduce number of particles left to seed
-
-        # Now initialize vectors that will create the structured list
-        new_xinds = [[new_start_xindices[i]] for i in
-                     list(range(Np_tracer))]
-        new_yinds = [[new_start_yindices[i]] for i in
-                     list(range(Np_tracer))]
-        new_times = [[new_start_times[i]] for i in list(range(Np_tracer))]
-
-        # establish the start values
-        start_xindices = new_xinds
-        start_yindices = new_yinds
-        start_times = new_times
-
-        if self.walk_data is not None:
-            # if there is walk_data from a previous call to the generator,
-            # or from simulating particle transport previously, then we want
-            # to keep it and append the new data to it
-            internal_xinds = self.walk_data['xinds']
-            internal_yinds = self.walk_data['yinds']
-            internal_times = self.walk_data['travel_times']
-
-            # combine internal and new lists of particle information
-            start_xindices = internal_xinds + start_xindices
-            start_yindices = internal_yinds + start_yindices
-            start_times = internal_times + start_times
-
+        import random
+    
+        # Initialize walk_data if it doesn't exist or use previous_walk_data
         if previous_walk_data is not None:
-            # If the generator has been run before, or if new
-            # particles are going to be added to a set of pre-existing
-            # particles, then the walk_data dictionary from either can
-            # be fed into this function as input
-            prev_xinds = previous_walk_data['xinds']
-            prev_yinds = previous_walk_data['yinds']
-            prev_times = previous_walk_data['travel_times']
-
-            # combine previous and new lists of particle information
-            start_xindices = prev_xinds + start_xindices
-            start_yindices = prev_yinds + start_yindices
-            start_times = prev_times + start_times
-
-        # determine the new total number of particles we have now
-        self.Np_tracer = len(start_xindices)
-
-        # store information in the init_walk_data dictionary and return it
-        init_walk_data['xinds'] = start_xindices
-        init_walk_data['yinds'] = start_yindices
-        init_walk_data['travel_times'] = start_times
-
-        # store the initialized walk data within self
-        self.walk_data = init_walk_data
+            self.walk_data = previous_walk_data.copy()
+        elif not hasattr(self, 'walk_data') or self.walk_data is None:
+            self.walk_data = {'x': [], 'y': [], 'travel_times': []}
+    
+        # Generate particle locations based on method
+        if method == 'random':
+            # Randomly select coordinates from the provided lists
+            particle_x = []
+            particle_y = []
+            for _ in range(Np_tracer):
+                x_coord = random.choice(seed_xloc)
+                y_coord = random.choice(seed_yloc)
+                particle_x.append(x_coord)
+                particle_y.append(y_coord)
+    
+        elif method == 'exact':
+            # Use exact coordinates provided
+            if len(seed_xloc) != len(seed_yloc):
+                raise ValueError("For 'exact' method, seed_xloc and seed_yloc must have the same length")
+            if Np_tracer > len(seed_xloc):
+                raise ValueError("For 'exact' method, Np_tracer cannot exceed the number of seed locations")
+        
+            particle_x = seed_xloc[:Np_tracer]
+            particle_y = seed_yloc[:Np_tracer]
+    
+        else:
+            raise ValueError(f"Unknown method '{method}'. Supported methods are 'random' and 'exact'")
+    
+        # Add new particles to walk_data
+        for i in range(Np_tracer):
+            # Initialize each particle's trajectory with starting position
+            self.walk_data['x'].append([particle_x[i]])
+            self.walk_data['y'].append([particle_y[i]])
+            self.walk_data['travel_times'].append([0.0])
 
     # run an iteration where particles are moved
     # have option of specifying the particle start locations
